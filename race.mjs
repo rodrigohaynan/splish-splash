@@ -1,4 +1,4 @@
-import {randomBytes,randomInt} from 'node:crypto';
+import {randomBytes,randomInt,createHash} from 'node:crypto';
 export const PHRASES=['Oi, pessoal! 👋','Boa sorte! 🍀','Vamos nadar! 🏊','Estou pronto!','Mandou bem! ⭐','Parabéns! 🏆','Foi divertido! 😄','Vamos de novo?','Até a próxima!'];
 export const ROOM_TTL=24*60*60*1000, SEAT_TTL=30*60*1000;
 const badWords=new Set('merda merdas bosta bostas porra porras caralho caralhos cacete cacetes puta putas puto putos putaria putarias foda fodas foder fodase fodido fodida fodidos fodidas fudido fudida fuder fudase fdp vsf vtnc pqp arrombado arrombada arrombados arrombadas cu cus cuzinho cuzao cuzona buceta bucetas boceta bocetas xoxota piroca pica viado viados vadia vadias vagabunda vagabundo vagabundas vagabundos desgracado desgracada desgracados desgracadas babaca babacas otario otaria otarios otarias imbecil imbecis retardado retardada corno cornos corna filhodaputa filhadaputa vaitefoder tomarnocu fuck fucking fucker shit bitch asshole motherfucker dick cunt'.split(' '));
@@ -15,6 +15,10 @@ export function hasProfanity(input){
 export function validateChat(text){if(typeof text!=='string')fail('Digite uma mensagem.');const clean=text.trim().replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g,'');if(!clean.trim()||clean.length>280)fail('Digite de 1 a 280 caracteres.');if(hasProfanity(clean))fail('Mensagem bloqueada: retire os palavrões e tente novamente.',422);return clean}
 
 const id=(n=24)=>randomBytes(n).toString('hex');
+// A random browser secret is a credential, not a public device fingerprint.
+const deviceHash=key=>typeof key==='string'&&/^[a-f0-9]{64}$/.test(key)?createHash('sha256').update(key).digest('hex'):null;
+function bindDevice(r,p,hash){if(hash&&!p.deviceHash&&!r.players.some(x=>x!==p&&x.deviceHash===hash))p.deviceHash=hash}
+function credentials(r,p){return {code:r.code,id:p.id,token:p.token}}
 const fail=(message,status=400)=>{throw Object.assign(new Error(message),{status})};
 const alphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const palette={skin:['#f8d3ad','#eeb182','#c88758','#9b5c37','#643a27'],hair:['#33221b','#69412a','#b77532','#f1cb65','#af4432','#212a37'],suit:['#087de0','#f14182','#f0aa16','#23b981','#8f63ea','#e74c3c','#263b56']};
@@ -36,12 +40,12 @@ function prune(r,now){r.players=r.players.filter(p=>now-p.lastSeen<SEAT_TTL);if(
 function snapshot(r,p,now){return {code:r.code,host:r.host,status:r.status,epoch:r.epoch,distance:r.distance,remaining:r.startAt?r.startAt-now:0,waiting:p.waiting,waitingPlayers:r.players.filter(x=>x.waiting).map(x=>({id:x.id,name:x.name})),players:active(r).map(x=>({id:x.id,name:x.name,gender:x.gender,style:x.style,skin:x.skin,hair:x.hair,suit:x.suit,pos:x.pos,speed:x.speed,finish:x.finish,host:x.id===r.host})),chatOpen:chatOpen(r),chat:chatOpen(r)?r.chat:[],serverNow:now}}
 export function handle(b,rooms,now=Date.now()){
  if(!b||typeof b!=='object'||Array.isArray(b))fail('Pedido inválido.');
- if(b.action==='create'){let code;do{code=Array.from({length:5},()=>alphabet[randomInt(alphabet.length)]).join('')}while(rooms.has(code));const p=player(b.profile,now),r={code,host:p.id,status:'lobby',epoch:0,distance:50,startAt:0,endAt:0,winnerAt:null,players:[p],chat:[],chatSeq:0,touched:now};rooms.set(code,r);return {code,id:p.id,token:p.token}}
+ if(b.action==='create'){let code;do{code=Array.from({length:5},()=>alphabet[randomInt(alphabet.length)]).join('')}while(rooms.has(code));const p=player(b.profile,now),r={code,host:p.id,status:'lobby',epoch:0,distance:50,startAt:0,endAt:0,winnerAt:null,players:[p],chat:[],chatSeq:0,touched:now};bindDevice(r,p,deviceHash(b.deviceKey));rooms.set(code,r);return credentials(r,p)}
  const code=String(b.code||'').trim().toUpperCase(),r=rooms.get(code);if(!r||now-r.touched>ROOM_TTL)fail('Sala não encontrada ou expirada.',404);
  advance(r,now);prune(r,now);if(!r.players.length&&b.action==='join'){reset(r,now);r.chat=[];r.chatSeq=0;}else if(!r.players.length)fail('Sua sessão expirou. Entre novamente com o código da sala.',403);
- if(b.action==='join'){if(r.players.length>=4)fail('Sala cheia (4 jogadores).',409);const p=player(b.profile,now);if(r.players.some(x=>x.name.toLowerCase()===p.name.toLowerCase()))fail('Escolha outro apelido.',409);p.waiting=r.status!=='lobby';r.players.push(p);if(!r.host)r.host=p.id;r.touched=now;return {code,id:p.id,token:p.token}}
+ if(b.action==='join'){const hash=deviceHash(b.deviceKey);let existing=null;if(b.id||b.token){existing=r.players.find(x=>x.id===b.id&&x.token===b.token);if(!existing)fail('Sessão inválida. Entre novamente.',403)}else if(hash)existing=r.players.find(x=>x.deviceHash===hash);if(existing){bindDevice(r,existing,hash);existing.lastSeen=now;r.touched=now;return credentials(r,existing)}if(r.players.length>=4)fail('Sala cheia (4 jogadores).',409);const p=player(b.profile,now);if(r.players.some(x=>x.name.toLowerCase()===p.name.toLowerCase()))fail('Escolha outro apelido.',409);p.waiting=r.status!=='lobby';r.players.push(p);bindDevice(r,p,hash);if(!r.host)r.host=p.id;r.touched=now;return credentials(r,p)}
  const p=r.players.find(x=>x.id===b.id&&x.token===b.token);if(!p)fail('Sessão inválida. Entre novamente.',403);
- if(b.action!=='sync'||now-p.lastSeen>8000){p.lastSeen=now;r.touched=now}
+ bindDevice(r,p,deviceHash(b.deviceKey));if(b.action!=='sync'||now-p.lastSeen>8000){p.lastSeen=now;r.touched=now}
  if(b.action==='leave'){r.players=r.players.filter(x=>x.id!==p.id);prune(r,now);return {ok:true}}
  if(b.action==='sync'){
   if(r.status==='race'&&!p.waiting&&now>=r.startAt&&p.finish===null&&b.epoch===r.epoch&&Number.isSafeInteger(b.seq)&&b.seq>p.seq){
