@@ -1,7 +1,11 @@
 [build]
-  command = "mkdir -p dist && cp index.html dist/index.html"
+  command = "npm test && mkdir -p dist && cp index.html dist/index.html"
   publish = "dist"
-
+  functions = "netlify/functions"
+[build.environment]
+  NODE_VERSION = "22"
+[functions]
+  node_bundler = "esbuild"
 [[headers]]
   for = "/*"
   [headers.values]
