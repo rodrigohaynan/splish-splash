@@ -1,0 +1,1 @@
+{"name":"splish-splash","version":"1.0.0","private":true,"description":"Jogo infantil de natação offline e multiplayer","scripts":{"start":"node server.js"},"engines":{"node":">=18"}}
