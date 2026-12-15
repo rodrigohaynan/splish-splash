@@ -1,5 +1,5 @@
 [build]
-  command = "npm test && mkdir -p dist && cp index.html dist/index.html"
+  command = "npm test && mkdir -p dist && cp index.html manifest.webmanifest dist/ && cp -R assets dist/"
   publish = "dist"
   functions = "netlify/functions"
 [build.environment]
