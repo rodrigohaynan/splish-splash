@@ -54,7 +54,7 @@ export function handle(b,rooms,now=Date.now()){
   }
   return snapshot(r,p,now)
  }
- if(b.action==='chat'){if(!chatOpen(r))fail('Chat pausado durante a corrida.',409);const message=validateChat(b.text);const clientId=typeof b.clientId==='string'&&/^[a-zA-Z0-9_-]{1,80}$/.test(b.clientId)?b.clientId:null;if(clientId&&r.chat.some(m=>m.id===p.id&&m.clientId===clientId))return snapshot(r,p,now);if(now-p.lastChat<700)fail('Aguarde um instante.',429);p.lastChat=now;r.chat.push({seq:++r.chatSeq,id:p.id,name:p.name,text:message,clientId});r.chat=r.chat.slice(-80);return snapshot(r,p,now)}
+ if(b.action==='chat'){if(!chatOpen(r))fail('Chat pausado durante a corrida.',409);const message=validateChat(b.text);const clientId=typeof b.clientId==='string'&&/^[a-zA-Z0-9_-]{1,80}$/.test(b.clientId)?b.clientId:null;if(clientId&&r.chat.some(m=>m.id===p.id&&m.clientId===clientId))return snapshot(r,p,now);if(now-p.lastChat<700)fail('Aguarde um instante.',429);p.lastChat=now;r.chat.push({seq:++r.chatSeq,id:p.id,name:p.name,text:message,sentAt:now,clientId});r.chat=r.chat.slice(-80);return snapshot(r,p,now)}
  if(r.host!==p.id)fail('Somente o organizador pode fazer isso.',403);
  if(b.action==='start'){if(r.status!=='lobby'||active(r).length<2)fail('Convide pelo menos mais um nadador.',409);r.distance=[25,50,100].includes(b.distance)?b.distance:50;r.epoch++;r.status='race';r.startAt=now+3500;r.endAt=r.startAt+Math.max(60000,r.distance*1800);r.winnerAt=null;for(const x of active(r))Object.assign(x,{pos:0,speed:0,finish:null,seq:-1,budget:8,budgetAt:r.startAt,updated:r.startAt});return snapshot(r,p,now)}
  if(b.action==='reset'){if(r.status!=='finished')fail('A corrida ainda não terminou.',409);reset(r,now);return snapshot(r,p,now)}
